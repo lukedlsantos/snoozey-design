@@ -1,0 +1,21 @@
+[
+  {"id":"undecided","name":"Not selected yet","group":"Intake"},
+  {"id":"html","name":"HTML / CSS / JavaScript","group":"Custom code"},
+  {"id":"react","name":"React / Vite","group":"Custom code"},
+  {"id":"nextjs","name":"Next.js","group":"Custom code"},
+  {"id":"astro","name":"Astro","group":"Custom code"},
+  {"id":"wordpress","name":"WordPress","group":"CMS"},
+  {"id":"elementor","name":"WordPress / Elementor","group":"CMS"},
+  {"id":"bricks","name":"WordPress / Bricks","group":"CMS"},
+  {"id":"woocommerce","name":"WordPress / WooCommerce","group":"Commerce"},
+  {"id":"webflow","name":"Webflow","group":"Visual builder"},
+  {"id":"shopify","name":"Shopify","group":"Commerce"},
+  {"id":"framer","name":"Framer","group":"Visual builder"},
+  {"id":"wix","name":"Wix / Wix Studio","group":"Visual builder"},
+  {"id":"squarespace","name":"Squarespace","group":"Visual builder"},
+  {"id":"duda","name":"Duda","group":"Visual builder"},
+  {"id":"hubspot","name":"HubSpot Content Hub","group":"CMS"},
+  {"id":"ghost","name":"Ghost","group":"CMS"},
+  {"id":"gohighlevel","name":"GoHighLevel sites / funnels","group":"Visual builder"},
+  {"id":"other","name":"Other, specify in brief","group":"Intake"}
+]

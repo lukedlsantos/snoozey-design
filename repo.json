@@ -1,0 +1,12 @@
+{
+  "name": "snoozey-design",
+  "description": "Claude Code skill to design, build and check websites: real-browser proof, motion captures, client review link.",
+  "topics": [
+    "claude-code",
+    "agent-skills",
+    "web-design",
+    "frontend",
+    "puppeteer",
+    "website-qa"
+  ]
+}

@@ -1,0 +1,74 @@
+{
+  "site": "Example Plumbing",
+  "send": {
+    "to": "snoozey",
+    "via": "WhatsApp",
+    "whatsapp": true,
+    "email": ""
+  },
+  "guide": "Start with the homepage, then one service page. The other service pages share its layout, so they go faster.",
+  "names": {
+    "Hero wording for the client to approve": "Top section wording",
+    "Service list from the client": "Services you offer",
+    "FAQ answers for the client to approve": "Common questions and answers"
+  },
+  "siteWide": [
+    {
+      "label": "Contact details from the client",
+      "name": "Phone, email and address",
+      "hint": "Header and footer, on every page"
+    },
+    {
+      "label": "Licence and insurance lines from the client",
+      "name": "Licence and insurance lines (footer)"
+    }
+  ],
+  "pages": {
+    "/": {
+      "code": "HOME",
+      "title": "Homepage",
+      "extras": [
+        {
+          "sel": "header .logo",
+          "name": "The logo",
+          "hint": "Top left, also the browser tab icon"
+        },
+        {
+          "sel": "#areas",
+          "name": "Areas you cover"
+        }
+      ]
+    },
+    "/services/blocked-drains/": {
+      "code": "DRAINS",
+      "title": "Blocked drains"
+    },
+    "/services/hot-water/": {
+      "code": "HOTWATER",
+      "title": "Hot water"
+    }
+  },
+  "groups": [
+    {
+      "name": "Start here",
+      "pages": [
+        "/"
+      ]
+    },
+    {
+      "name": "Services",
+      "hint": "Same layout on each. Check the wording fits how you work.",
+      "pages": [
+        "DRAINS",
+        "HOTWATER"
+      ]
+    }
+  ],
+  "hideWhileReviewing": [
+    ".sticky-call-bar"
+  ],
+  "toggleOffset": "0px",
+  "skip": [
+    "/404/"
+  ]
+}
