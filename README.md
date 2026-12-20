@@ -2,6 +2,8 @@
 
 A Claude Code skill that designs, builds and checks a website the careful way: a sourced brief, references watched in motion, proof from a real browser, and a private review link for the client.
 
+Free, from [snoozey](https://snoozeyai.com). More free skills: [snoozey-skills](https://github.com/lukedlsantos/snoozey-skills).
+
 ## Who it is for
 
 Web designers, agencies and freelancers who build client sites with Claude Code and want one repeatable process that catches the usual problems of AI-made sites before the client sees them.
