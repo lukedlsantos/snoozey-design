@@ -164,6 +164,19 @@ Modifier clicks (cmd or ctrl) open a new tab normally.
 - **Mask overshoot.** For a line rising from behind a mask, start at `yPercent: 130`, not 110: glyphs overflow tight line boxes and peek over the mask.
 - **Headers and bars that hide on scroll.** They return shortly after scrolling stops (about 600ms). Focus inside them shows them, and reduced motion makes it instant.
 - **Watch for accidental CSS deletions in big diffs.** A commit once silently removed the logo's sway animation.
+- **Never call `ScrollTrigger.refresh()` from a plain resize listener.** On a phone or iPad the browser bar shows and hides while you scroll, which changes only the window height. ScrollTrigger already ignores those height-only resizes on touch screens; a refresh of your own undoes that, so every scroll effect re-measures mid-scroll and SplitText re-splits words hidden. On one real site, titles vanished when the client scrolled back up on an iPad. Prefer ScrollTrigger's own refresh handling. If you need your own (to re-fit text, say), skip height-only changes on touch screens:
+  ```js
+  const coarse = matchMedia('(pointer: coarse)').matches || (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent)); // iPads with a keyboard too
+  let lastW = innerWidth, rt = 0;
+  addEventListener('resize', () => {
+    if (coarse && innerWidth === lastW) return; // only the browser bar moved
+    lastW = innerWidth;
+    clearTimeout(rt); rt = setTimeout(() => { fitText(); ScrollTrigger.refresh(); }, 120);
+  });
+  ```
+  The same goes for a `ResizeObserver` on anything sized in `vh`: it fires on the bar too.
+- **Replay-on-enter effects check where they really are.** A word that hides and plays again from `onEnter`/`onLeave` alone can stay hidden on screen after a refresh or a fast scroll. Work out its state from its position in `onUpdate`, `onToggle` and `onRefresh`: hide it only when it is fully off screen, play it when it is back in view, and show it at once if it is on screen when (re)split.
+- **Check on touch.** `scripts/touch-check.mjs` scrolls down and back up with a changing window height and fails on anything that vanished.
 
 ## 9. Small interface motion
 

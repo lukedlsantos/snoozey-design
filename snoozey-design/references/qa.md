@@ -16,10 +16,12 @@ node <skill>/scripts/shots.mjs <url> [--out <dir>] [--vp phone,desktop|all] [--t
 - **`--vp all`:** phone, 320, 768 and desktop. Use it for the final round, or when a layout breaks in between.
 - **`--reduced`:** emulates reduced motion.
 - **`--wait`:** the site's own "ready" selector.
-- **Other viewports:** `phone-l` 430, `phone-land` 844×390, `tablet` 768, `laptop` 1366, `desktop-l` 1920, `wide` 2560, or a custom size such as `2048x1100`.
+- **Other viewports:** `phone-short` 390×667, `phone-l` 430, `phone-land` 844×390, `tablet` 768, `ipad` 820×1180 and `ipad-land` 1180×820 (both with touch), `laptop` 1366, `desktop-l` 1920, `wide` 2560, or a custom size such as `2048x1100`.
 - **Static folders without a dev server:** serve them first with `python3 -m http.server 8000 -d <folder>`. `file://` pages break ES modules.
 
 Read the printed summary first; it's text and costs almost nothing. Then look at the sheets, and open a single shot only where a sheet shows a problem or you need to read small text. Images are the expensive part of every check (see SKILL.md, step 6).
+
+`scripts/touch-check.mjs <url> [--vp 820x1180,1180x820,390x844,390x667] [--ignore <selector>]` scrolls down and back up with touch on and an iPad or iPhone user agent, changing the window height by 70px at every stop as the browser bar does. It fails on any heading, `[data-split]` or `[data-reveal]` that is on screen but still hidden on the way up, or that goes blank the moment only the height changes. It also warns when ScrollTrigger refreshes on a height-only change. Use `--ignore` only for a held scene that fades its own text on purpose, after looking at it, and say so in the report.
 
 `scripts/motion-capture.mjs` records how a page moves (scroll video, frame sheets, hover and menu sheets, measured timings). Use it on references (SKILL.md step 2) and on a finished build for the side-by-side check. `scripts/finish-check.mjs <url> [--menu <toggle>] [--contrast 'sel1|sel2']` prints the measurable "Design finish" numbers as JSON.
 
@@ -39,6 +41,7 @@ If the harness can't run on this machine (no Node, no Chrome), use whatever brow
 ## Checklist before saying done
 
 - [ ] The project's own build and lint pass.
+- [ ] Real screen sizes: 1440x820 and 1440x760 (desktop), 390 (phone), a short phone 390x667, and the iPad both ways, 820x1180 and 1180x820, with touch on. `touch-check.mjs` passes on every page with scroll effects (iPad browser bars change the height while you scroll).
 - [ ] Every width: no horizontal overflow and no clipped or overlapping text. The overflow check is in the printed summary. Look at 320 and 768 (`--vp all`) once per round, not after every edit.
 - [ ] Hero calls to action sit above the fold on short phones and clear any fixed bar.
 - [ ] No console errors, page errors, failed requests or 404s. Third-party failures are listed separately.
@@ -47,6 +50,7 @@ If the harness can't run on this machine (no Node, no Chrome), use whatever brow
   - Real forms are tested on a staging or sandbox route, never with a live message as a routine check.
 - [ ] Headings and intros don't end on a single word.
 - [ ] Contrast is measured, not guessed, wherever text sits on an image, gradient or canvas.
+- [ ] See-through display type over a photo grid (outlined or transparent letters): look at 1080 to 1200 wide that the grid's gaps don't show through the letters. A 4px column gap can show as a line through an O.
 - [ ] Keyboard: focus is visible on every surface; menus and drawers trap focus and close on Escape; the Tab order makes sense.
 - [ ] Headings, labels and alt text are in place.
 - [ ] Reduced motion and no-JavaScript: all content is present and readable.
@@ -129,6 +133,8 @@ Never a scrim, haze or glow. If the owner keeps it as it is, record "Kept X at N
 - **Protected Vercel previews:** run scripts with `npx vercel env run -- env TARGET=<url> node <script>` from the site folder. A 302 means the token expired. Never print the token.
 - **Lighthouse is noisy** while other work runs on the machine. Use several runs and cross-check at pagespeed.web.dev. Previews score low on SEO because they're `noindex`, so measure SEO on a local production build.
 - **Don't name a zsh variable `path`.** It clobbers `PATH`.
+- **Touch screens change only the height while you scroll.** The browser bar shows and hides. Fixed-size checks never see what that does to scroll effects; `touch-check.mjs` does.
+- **A crashed check is not a passed check.** `finish-check.mjs` blocks link clicks and reopens the page if it leaves anyway; what it still couldn't measure comes back as `notMeasured` (exit code 2). Leave those items unticked, or ask the owner.
 
 ## Launch plumbing
 

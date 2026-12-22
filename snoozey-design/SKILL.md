@@ -21,6 +21,22 @@ Carry over the process and the taste, never snoozey's own look. Every client get
 - **Take instructions literally.** "Move the headline lower" means only the headline. When a request could cover one element or several, do the narrow one, or ask.
 - **A look can beat a rule, knowingly.** If the owner keeps a hero line at 2.5:1 contrast for the cleaner look, measure it, report the number, let them decide, record it in `DECISIONS.md`, and don't raise it again.
 - **Approved copy is fixed.** Approved strings stay word for word. They are listed in `BRIEF.md`.
+- **No silent skips (hard rule).** If time, cost or a broken tool would cut any step in this skill, stop and ask the owner first, in plain words: which step, why, and what is lost without it. Work around nothing quietly. A tool that crashes is reported as "not run", never as passed. The owner's OK goes on that step's line in `review/CHECKS.md` with the date and time. Why: under deadline, builds get shown as ready with the extra reference, the side-by-side, the reviewer and the finish-check table quietly skipped, and a crashed tool passed over. A written rule alone didn't stop it, so the gate below does.
+
+## The checks gate
+
+Every build, redesign or concept round keeps `review/CHECKS.md` in the project: one line per required step, each `done` with a proof path or `skipped` with the owner's OK.
+
+```sh
+node <skill>/scripts/checks-gate.mjs init <project>   # once, at the start of the build
+node <skill>/scripts/checks-gate.mjs <project>        # before any "ready" or "done" message
+```
+
+- The steps: brief, reference map, extra library moment, per-part references, side-by-side capture, reviewer, finish-check table, Design finish by the lead's own eye, rule checks.
+- A line reads `- reviewer: done | review/reviewer.md`, or `- side-by-side: skipped | Owner OK'd 2026-01-15 14:30 | what is lost`. Proof is a file or folder in the project (or the shared references) that exists and isn't empty; a link, a blank, or "skipped" without the owner's OK fails. Set `CHECKS_OWNER` to use another word than "Owner".
+- **Only "GATE OPEN" lets you say it's ready.** Paste the gate's last line into the message, and name any skipped step. "GATE CLOSED" means finish the missing steps, or ask about them.
+- Fill a line when its step is finished, not all at the end. The gate checks that proof is there, not that it is good; the lead still opens it.
+- **A small change** to a built site keeps the file and updates the lines it touches (finish-check, Design finish, rule checks). A small change in a project with no `CHECKS.md` asks the owner once to skip the reference lines, and records that.
 
 ## Project files
 
@@ -44,7 +60,7 @@ A shared `references/` folder (outside any one project) holds the reference libr
 7. Review, then the checklist recheck, then the owner looks (the review hub for concepts)
 8. Share with the client on a noindex review link, then build and launch for real on an explicit yes
 
-Small changes skip straight to 5 to 7. Never skip 6.
+Small changes skip straight to 5 to 7. Never skip 6. Every round ends with the checks gate.
 
 ### 1. Brief
 
@@ -67,6 +83,7 @@ The reference library is the shared `references/websites.md`. How each one moves
   - **Check the robots file first.** Never capture or fetch a site that blocks AI agents by name (`websites.md` lists them).
 - **Read before you build:** the site's entry in `motion-notes.md`, then its scroll sheets. Open `scroll.mp4` only where a sheet leaves the motion unclear (`ffmpeg -i scroll.mp4 -ss <t> -t 2 -vf fps=8,scale=480:-1,tile=4x4 -frames:v 1 out.png`).
 - **Write a reference map before any code:** one line per section saying what the reference does there (layout, what moves, timing) and what this build does instead. It goes in the brief or the builder's report.
+- **Per-part references.** The page-level reference rarely has the best header, footer, form, FAQ, stats or results block and CTA band. For each of those parts the site has, pick 1 to 3 parts from `references/websites.md` and `references/motion-notes.md` (other library sites, not only the page reference), and write them in the reference map: part, reference, what you take. A part with nothing good in the library says so, with the reason.
 - **Build off it, don't copy it.** See "Building off a reference" below.
 
 #### Building off a reference
@@ -145,7 +162,9 @@ node <skill>/scripts/shots.mjs <url> --at '#pricing,footer'  # only the sections
 node <skill>/scripts/shots.mjs <url>                       # full sweep, composed into 1 sheet per width
 ```
 
-`<skill>` is the folder containing this file. The script:
+**Touch screens.** Before anyone else sees a build, run `node <skill>/scripts/touch-check.mjs <url>`. It scrolls down and back up on an iPad (820x1180, 1180x820) and phones (390x844, short 390x667) with touch on, changing the window height as the browser bar does, and fails on any heading or reveal that is on screen but gone. Fixed-size checks never see this: on a real iPad review, titles vanished when the client scrolled back up. A ScrollTrigger warning in its output needs a look too.
+
+`<skill>` is the folder containing this file. `shots.mjs`:
 - waits for loaders and intros;
 - defaults to phone (390) and desktop (1440); `--vp all` adds 320 and 768;
 - composes a full sweep into one contact sheet per width (`sheet__<vp>.png`);
@@ -168,7 +187,7 @@ The scripts use the bundled QA helpers in `lib/qa` (puppeteer-core with the Chro
 
 - **Evidence** goes in this project's `review/`, which is gitignored and never committed. Reveal what the owner should look at (`open -R <file>` on macOS).
 - **Reviewer.** Before delivery, a separate reviewer agent checks the work against the actual brief and evidence, not against the builder's summary. It also puts the build's motion capture beside each reference's and flags any section that lost the reference's motion or richness, or copies it too closely. Resolve its findings, or list them as open.
-- **Checklist recheck.** After the review fixes, run [QA and launch](references/qa.md) again: "Checklist before saying done" and "Design finish", with `finish-check.mjs` numbers in a ticked table. An item is dropped only when following it looks worse, with the reason written down. Only then does the owner see it.
+- **Checklist recheck.** After the review fixes, run [QA and launch](references/qa.md) again: "Checklist before saying done" and "Design finish", with `finish-check.mjs` numbers in a ticked table. An item is dropped only when following it looks worse, with the reason written down. If `finish-check.mjs` exits with code 2 or prints `notMeasured`, those items stay unticked: fix the cause or ask the owner. Then run the checks gate. Only on "GATE OPEN" does the owner see it.
 - **`HANDOFF.md`** gets a newest-first entry recording:
   - what changed and the selected direction;
   - the preview command or link;
@@ -185,7 +204,7 @@ The scripts use the bundled QA helpers in `lib/qa` (puppeteer-core with the Chro
 1. Fill the project's `review.config.json` (friendly names, site-wide items, page codes and order). The tool always wears snoozey's look, not the client's brand.
 2. Build the preview, then `node <skill>/scripts/review-inject.mjs dist`. It adds review mode, noindex meta and headers, and a robots.txt that blocks everything.
 3. Deploy it to a separate preview project, never the client's domain.
-4. Test it headless with `node <skill>/scripts/review-check.mjs <preview url>`: desktop and phone, every page, with no JS errors, no sideways scroll, a panel that scrolls, and DOM card counts equal to the build's. Only "All checks passed" goes to the client.
+4. Test it headless with `node <skill>/scripts/review-check.mjs <preview url>`: desktop and phone, every page, with no JS errors, no sideways scroll, a panel that scrolls, and DOM card counts equal to the build's. At touch sizes it also checks the "Review this site" button covers no cookie banner, bottom bar or page button. A build served from a subfolder is injected with `--base /<folder>/` and checked with `--config /<folder>/_review/config.js`. Only "All checks passed" goes to the client.
 5. Draft the how-to message for the owner to send, from the reference. Read the reply by code and item name.
 
 Deploying and redeploying noindex preview and review links is low risk, and your own process can allow it without a fresh approval. Real domains, DNS, the client's hosting and messages to the client always wait for an explicit yes. A self-contained HTML folder for a meeting is still fine when asked for one.
@@ -221,6 +240,8 @@ For several independent tasks, the lead hands bounded tasks to builder subagents
 
 Separate concept folders can share one checkout. Builders editing shared app files each need their own git worktree, cut from a committed base.
 
+**Builder ticks aren't proof.** A builder's Design finish table and check results are inputs for the lead, not evidence. The lead re-runs `finish-check.mjs`, looks at the sheets and measurements, and fills the final Design finish table and `CHECKS.md` itself. Builders have ticked "no kickers, no stray lines" while every section had an eyebrow kicker and a stray line.
+
 Builders return their changes, real check results, screenshot paths and limits. They never deploy, contact clients, edit `HANDOFF.md` or merge others' work. The lead integrates, verifies and keeps `HANDOFF.md`. If delegation isn't available, do the passes one after another and say so.
 
 ## Files
@@ -234,5 +255,7 @@ Builders return their changes, real check results, screenshot paths and limits. 
 - `assets/review/`: the review tool (`review.js`, `review.css`) and `review.config.example.json`.
 - `scripts/review-inject.mjs`: adds review mode, noindex and robots blocking to a built preview folder, and prints each page's item count; `--strip` removes the marks from a launch build.
 - `scripts/review-check.mjs`: tests a review link headless at desktop and phone width; `--launch` checks a launch build has none of it.
-- `scripts/finish-check.mjs`: measures the "Design finish" items that can be measured (h1, alt text, em dashes, overflow, transitions and easings, press scale, menu timings and origin, stagger, GSAP eases), so the checklist table carries real numbers.
+- `scripts/checks-gate.mjs`: writes and checks `review/CHECKS.md`; nothing is "ready" until it says GATE OPEN.
+- `scripts/touch-check.mjs`: scrolls down and back up with touch and a changing window height (iPad and phones), and fails on text that vanishes.
+- `scripts/finish-check.mjs`: measures the "Design finish" items that can be measured (h1, alt text, em dashes, overflow, transitions and easings, press scale, menu timings and origin, stagger, GSAP eases), so the checklist table carries real numbers. Its clicks never leave the page; anything it couldn't measure is listed under `notMeasured` with exit code 2.
 - `lib/qa/`: the bundled headless-Chrome helpers the scripts use (`npm install` once).

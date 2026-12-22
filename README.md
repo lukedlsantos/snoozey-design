@@ -15,6 +15,8 @@ Web designers, agencies and freelancers who build client sites with Claude Code 
 - Sets a token system and one signature moment per site, with motion rules for GSAP and Lenis and a list of AI tells to reject.
 - Checks the build in headless Chrome at real widths: overflow, console errors, failed requests and measured numbers for a design finish checklist.
 - Keeps screenshots cheap: read the text summary first, use contact sheets instead of single shots, shoot only the sections you changed.
+- Keeps a checks file with one line per required step and a gate script that refuses a "ready" message while any step has no proof or no recorded OK to skip it.
+- Scrolls each page down and back up on iPad and phone sizes with touch on and a changing window height, and catches titles that vanish when the browser bar moves.
 - Builds a noindex preview with a built-in review tool, so a client can approve or ask for changes item by item and send back one text with codes (HOME-1, SITE-2).
 - Routes the work by platform (custom code, WordPress, Webflow, Shopify, Framer and others), then covers launch checks and handoff notes.
 
@@ -24,8 +26,10 @@ What you get when you use it:
 
 - `shots.mjs` opens a local URL at phone and desktop width. It prints a short summary of overflow, missing sections, console errors and failed requests, and writes one contact sheet per width plus a `report.json`.
 - `motion-capture.mjs` records a reference site scrolling. You get `scroll.mp4`, scroll sheets, hover and menu sheets and a `motion.json` with the measured timings, for desktop and for phone.
-- `finish-check.mjs` prints a JSON summary of the things that can be measured on a page, so the checklist table carries real numbers instead of opinions.
-- `review-inject.mjs` turns a built site into a noindex review build. `review-check.mjs` then tests it headless on desktop and phone and prints "All checks passed" or the failures.
+- `finish-check.mjs` prints a JSON summary of the things that can be measured on a page, so the checklist table carries real numbers instead of opinions. Anything it couldn't measure is named, with exit code 2.
+- `checks-gate.mjs` prints GATE OPEN or GATE CLOSED with the missing proof for each step.
+- `touch-check.mjs` prints "All touch checks passed" or each heading that vanished, with its size and scroll position.
+- `review-inject.mjs` turns a built site into a noindex review build. `review-check.mjs` then tests it headless on desktop, phone and iPad sizes (including that the review button never covers a cookie banner or bottom bar) and prints "All checks passed" or the failures.
 
 ## Install
 
@@ -66,7 +70,7 @@ Client sites always get the client's own brand, never snoozey's. Only the review
 
 ## Tests
 
-One test file covers the review build: counts, noindex output, rerun safety and strip mode.
+Two test files: the review build (counts, noindex output, rerun safety, strip mode) and the checks (the gate, plus headless Chrome tests that show finish-check, touch-check and the review button check failing on a page with the bug and passing on one without it). The Chrome tests run once `npm install` has run in `lib/qa`; set `DESIGN_BROWSER=0` to skip them.
 
 ```sh
 python3 -m unittest discover -s tests -v

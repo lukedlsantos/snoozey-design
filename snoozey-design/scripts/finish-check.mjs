@@ -4,6 +4,9 @@
 //   node <design skill>/scripts/finish-check.mjs http://127.0.0.1:<port>/concepts/<slug>/ [--menu "<toggle selector>"] [--contrast "<sel1>|<sel2>"]
 //
 // Prints a JSON summary. It measures; it doesn't judge taste. Look at the page too.
+// Clicks made while measuring (the press test, the menu) never follow a link: navigation is blocked, and if the
+// page leaves anyway it is opened again and the rest is still measured. A part that couldn't be measured is named
+// in "notMeasured" and on stderr, and the exit code is 2. Never tick an item whose number is missing.
 
 // Usage guard first, so --help works before the harness is installed.
 {
@@ -37,6 +40,15 @@ const PROBE = `(() => {
   let _g; try { Object.defineProperty(window, 'gsap', { configurable: true, get: () => _g, set: (v) => { _g = wrap(v); } }); } catch {}
 })();`;
 
+// Stop a click from leaving the page: links and forms keep their own click handlers but not the navigation.
+const HOLD = `(() => {
+  if (window.__fcHold) return; window.__fcHold = true;
+  const stop = (e) => { const a = e.target.closest && e.target.closest('a[href], area[href], button[type="submit"], input[type="submit"], form button:not([type])');
+    if (a && !(a.getAttribute('href') || '').startsWith('#')) e.preventDefault(); };
+  addEventListener('click', stop, true); addEventListener('auxclick', stop, true);
+  addEventListener('submit', (e) => e.preventDefault(), true);
+})();`;
+
 async function load(browser, vp, reduced = false) {
   const v = h.VIEWPORTS[vp];
   const page = await browser.newPage();
@@ -47,11 +59,35 @@ async function load(browser, vp, reduced = false) {
   page.on('response', (r) => r.status() >= 400 && logs.failed.push(`${r.status()} ${r.url().slice(-80)}`));
   await page.evaluateOnNewDocument(h.KIT);
   await page.evaluateOnNewDocument(PROBE);
+  await page.evaluateOnNewDocument(HOLD);
   await page.setViewport({ width: v.width, height: v.height, deviceScaleFactor: 1, isMobile: !!v.mobile, hasTouch: !!v.mobile });
   if (reduced) await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }]);
   await page.goto(url, { waitUntil: 'load', timeout: 60000 });
   await h.waitReady(page, { maxWait: 8000 }).catch(() => {});
   return { page, logs };
+}
+
+// Run one measurement. If it throws, or the page navigated away in spite of HOLD, note it, open the page again
+// and carry on, so one broken part never hides the others.
+const notMeasured = [];
+async function part(name, ctx, fn) {
+  await ctx.page.evaluate(() => (window.__fcDoc = 1)).catch(() => {});
+  let value;
+  try {
+    value = await fn(ctx.page);
+  } catch (e) {
+    notMeasured.push(`${name}: ${String(e.message || e).split('\n')[0].slice(0, 160)}`);
+    value = { error: String(e.message || e).split('\n')[0].slice(0, 160) };
+  }
+  await h.sleep(250);
+  const same = !ctx.page.isClosed() && (await ctx.page.evaluate(() => window.__fcDoc === 1).catch(() => false));
+  if (!same) {
+    if (!value?.error) value = { ...(value || {}), leftThePage: ctx.page.isClosed() ? 'page closed' : ctx.page.url() };
+    if (!notMeasured.some((x) => x.startsWith(name + ':'))) notMeasured.push(`${name}: the page navigated to ${ctx.page.isClosed() ? '(closed)' : ctx.page.url()}, so this part may be wrong`);
+    await ctx.page.close().catch(() => {});
+    Object.assign(ctx, await load(browser, ctx.vp, ctx.reduced));
+  }
+  return value;
 }
 
 // Menu: open and close timings, origin, link stagger.
@@ -109,8 +145,9 @@ const out = { url };
 
 // ---------- desktop: structure, CSS motion inventory, press, menu, contrast
 {
-  const { page, logs } = await load(browser, 'desktop');
-  out.structure = await page.evaluate(() => {
+  const ctx = { vp: 'desktop', ...(await load(browser, 'desktop')) };
+  const logs = ctx.logs;
+  out.structure = await part('structure', ctx, (page) => page.evaluate(() => {
     const text = document.body.innerText;
     return {
       h1: document.querySelectorAll('h1').length,
@@ -121,8 +158,8 @@ const out = { url };
       sections: document.querySelectorAll('section').length,
       externalLoads: [...document.querySelectorAll('script[src],link[rel=stylesheet],img[src]')].map((e) => e.src || e.href).filter((u) => u && !u.startsWith(location.origin) && !u.startsWith('data:')).slice(0, 5),
     };
-  });
-  out.css = await page.evaluate(() => {
+  }));
+  out.css = await part('css', ctx, (page) => page.evaluate(() => {
     const rules = [];
     const walk = (list) => {
       for (const r of list) {
@@ -151,10 +188,10 @@ const out = { url };
       if (/tabular-nums/.test(st.fontVariantNumeric || '')) tabular.push(r.selectorText.slice(0, 60));
     }
     return { transitions: Object.entries(trans).sort((a, b) => b[1] - a[1]).slice(0, 25).map(([k, n]) => `${n}× ${k}`), linearNonLoop: linear.slice(0, 12), overshootBezier: bounce.slice(0, 12), activeRules: active.slice(0, 15), tabularNums: tabular.slice(0, 10) };
-  });
+  }));
 
   // Press: computed transform on a real button while the mouse is held.
-  out.press = await (async () => {
+  out.press = await part('press', ctx, async (page) => {
     const sel = await page.evaluate(() => {
       const b = [...document.querySelectorAll('a[class*="btn" i],button:not([aria-expanded]),a[class*="button" i],.cta,a[class*="cta" i]')].find((e) => {
         const r = e.getBoundingClientRect();
@@ -179,28 +216,33 @@ const out = { url };
       return { transform: cs.transform, scale: cs.scale, transition: `${cs.transitionProperty} | ${cs.transitionDuration} | ${cs.transitionTimingFunction}` };
     });
     await page.mouse.up();
+    await h.sleep(150);
     await page.keyboard.press('Escape').catch(() => {});
     return { found: true, button: sel, ...held };
-  })();
+  });
 
-  out.menu = await measureMenu(page);
+  out.menu = await part('menu', ctx, (page) => measureMenu(page));
 
   // Contrast of key text on the first screen (real pixels).
-  out.contrast = {};
-  await h.jumpTo(page, 0).catch(() => {});
-  for (const s of (opt('contrast', 'h1|header a|main p') || '').split('|').filter(Boolean)) {
-    try {
-      const r = await h.contrast(page, s);
-      out.contrast[s] = r && { p5: r.p5, median: r.median };
-    } catch (e) {
-      out.contrast[s] = String(e).slice(0, 80);
+  out.contrast = await part('contrast', ctx, async (page) => {
+    const res = {};
+    await h.jumpTo(page, 0).catch(() => {});
+    for (const s of (opt('contrast', 'h1|header a|main p') || '').split('|').filter(Boolean)) {
+      try {
+        const r = await h.contrast(page, s);
+        res[s] = r && { p5: r.p5, median: r.median };
+      } catch (e) {
+        res[s] = String(e).slice(0, 80);
+      }
     }
-  }
+    return res;
+  });
 
   // Scroll the page once to collect every GSAP tween the page creates.
+  out.gsap = await part('gsap', ctx, async (page) => {
   const max = await h.maxScroll(page);
   for (let y = 0; y <= max; y += 500) await h.jumpTo(page, y, { settle: 120, maxWait: 1500 }).catch(() => {});
-  out.gsap = await page.evaluate(() => {
+  return page.evaluate(() => {
     const t = window.__fc.tweens;
     const eases = {};
     const durs = {};
@@ -221,15 +263,17 @@ const out = { url };
       lenis: !!(window.lenis || document.documentElement.classList.contains('lenis')),
     };
   });
+  });
   out.logs = logs;
-  await page.close();
+  await ctx.page.close();
 }
 
 // ---------- phone: overflow and menu works
 {
-  const { page, logs } = await load(browser, 'phone');
-  out.phone = await page.evaluate(() => ({ overflowX: document.documentElement.scrollWidth > innerWidth + 1, scrollWidth: document.documentElement.scrollWidth }));
-  if (!out.menu.found) out.menu = { measuredOn: 'phone', ...(await measureMenu(page)) };
+  const ctx = { vp: 'phone', ...(await load(browser, 'phone')) };
+  out.phone = (await part('phone overflow', ctx, (page) => page.evaluate(() => ({ overflowX: document.documentElement.scrollWidth > innerWidth + 1, scrollWidth: document.documentElement.scrollWidth })))) || {};
+  if (!out.menu?.found) out.menu = { measuredOn: 'phone', ...(await part('menu (phone)', ctx, (page) => measureMenu(page))) };
+  const page = ctx.page;
   await page.keyboard.press('Escape').catch(() => {});
   await h.sleep(500);
   const t = await page.evaluate(() => {
@@ -239,17 +283,19 @@ const out = { url };
     return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
   });
   if (t) {
-    await page.mouse.click(t.x, t.y);
-    await h.sleep(700);
-    out.phone.menuExpanded = await page.evaluate(() => [...document.querySelectorAll('[aria-expanded]')].map((e) => e.getAttribute('aria-expanded')).join(','));
+    out.phone.menuExpanded = await part('menu opens (phone)', ctx, async (p) => {
+      await p.mouse.click(t.x, t.y);
+      await h.sleep(700);
+      return p.evaluate(() => [...document.querySelectorAll('[aria-expanded]')].map((e) => e.getAttribute('aria-expanded')).join(','));
+    });
   } else out.phone.menu = 'no [aria-expanded] toggle found';
-  out.phone.errors = logs.errors;
-  await page.close();
+  out.phone.errors = ctx.logs.errors;
+  await ctx.page.close();
 }
 
 // ---------- reduced motion: nothing moves, everything visible
-{
-  const { page } = await load(browser, 'desktop', true);
+const rctx = { vp: 'desktop', reduced: true, ...(await load(browser, 'desktop', true)) };
+out.reduced = await part('reduced motion', rctx, async (page) => {
   const max = await h.maxScroll(page);
   const hidden = new Set();
   let running = 0;
@@ -270,9 +316,15 @@ const out = { url };
     r.hid.forEach((x) => hidden.add(x));
     running = Math.max(running, r.run);
   }
-  out.reduced = { invisibleText: [...hidden].slice(0, 12), maxRunningCssAnims: running, gsapTweens: await page.evaluate(() => window.__fc.tweens.filter((t) => !(t.duration === 0)).length) };
-  await page.close();
-}
+  const res = { invisibleText: [...hidden].slice(0, 12), maxRunningCssAnims: running, gsapTweens: await page.evaluate(() => window.__fc.tweens.filter((t) => !(t.duration === 0)).length) };
+  return res;
+});
+await rctx.page.close();
 
 await browser.close();
+if (notMeasured.length) out.notMeasured = notMeasured;
 console.log(JSON.stringify(out, null, 1));
+if (notMeasured.length) {
+  console.error(`NOT MEASURED (${notMeasured.length}): ${notMeasured.join('; ')}. Leave those items unticked, or ask before skipping them.`);
+  process.exit(2);
+}

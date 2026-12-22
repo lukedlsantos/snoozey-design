@@ -67,6 +67,9 @@
   "hideWhileReviewing": [
     ".sticky-call-bar"
   ],
+  "avoid": [
+    ".floating-book-bar.is-on"
+  ],
   "toggleOffset": "0px",
   "skip": [
     "/404/"

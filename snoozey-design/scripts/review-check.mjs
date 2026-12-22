@@ -5,11 +5,16 @@
 //   node review-check.mjs <preview url>            every page in /_review/config.js, desktop 1440 + phone 390
 //   node review-check.mjs <preview url> --shots <dir>  also 2 screenshots (first page, review on, each width)
 //   node review-check.mjs <live url> --launch      launch build: no review files, no noindex, robots open
+//   node review-check.mjs <url> --config <url or /path/_review/config.js>   a review build in a subfolder (/round-2/)
 //
 // Preview checks, per width: no JS errors; no sideways scroll; review mode doesn't change the page height;
 // item cards in the DOM equal the build's count on every page; the page has noindex (meta, plus the
 // X-Robots-Tag header and robots.txt). Once per width: the panel scrolls with the wheel and the page doesn't
 // (the Lenis trap), answers carry to the next page, and on phones every panel control is 44px+ and inputs 16px+.
+// Touch sizes (390x844, a short 390x667, iPad 820x1180 and 1180x820), with no cookie choice stored, on the first
+// page and the page with the most items, at the top, mid-page and the end: the "Review this site" button must not
+// cover any fixed thing at the bottom of the screen (cookie banner, call bar, chat widget), nor, once lifted, a
+// page button. Every page also gets this check at phone width, at the top.
 // Exit code 1 on any failure.
 
 import fs from 'node:fs';
@@ -19,8 +24,8 @@ import { pathToFileURL } from 'node:url';
 
 const args = process.argv.slice(2);
 const opt = (n, f = null) => { const i = args.indexOf(n); return i >= 0 && args[i + 1] ? args[i + 1] : f; };
-const url = args.find((a, i) => /^https?:\/\//.test(a) && args[i - 1] !== '--shots');
-if (!url) { console.log('usage: node review-check.mjs <url> [--launch] [--shots <dir>] [--vp desktop,phone]'); process.exit(args.includes('--help') ? 0 : 1); }
+const url = args.find((a, i) => /^https?:\/\//.test(a) && !['--shots', '--config'].includes(args[i - 1]));
+if (!url) { console.log('usage: node review-check.mjs <url> [--launch] [--config <url>] [--shots <dir>] [--vp desktop,phone]'); process.exit(args.includes('--help') ? 0 : 1); }
 const base = new URL(url).origin;
 const fails = [], warns = [], notes = [];
 const fail = (m) => fails.push(m), warn = (m) => warns.push(m);
@@ -51,10 +56,10 @@ if (args.includes('--launch')) {
 // ---------- preview build ----------
 let R;
 try {
-  const c = await get(base + '/_review/config.js');
+  const c = await get(new URL(opt('--config', '/_review/config.js'), base).href);
   if (c.status !== 200) throw new Error(`HTTP ${c.status}`);
   R = JSON.parse(c.text.replace(/^\s*window\.SITE_REVIEW\s*=\s*/, '').replace(/;\s*$/, ''));
-} catch (e) { console.log(`No review config at ${base}/_review/config.js (${e.message}). Run review-inject.mjs on the preview build first.`); process.exit(args.includes('--help') ? 0 : 1); }
+} catch (e) { console.log(`No review config at ${new URL(opt('--config', '/_review/config.js'), base).href} (${e.message}). Run review-inject.mjs on the preview build first, or pass --config <url> for a build in a subfolder.`); process.exit(args.includes('--help') ? 0 : 1); }
 
 const rb = await get(base + '/robots.txt').catch(() => null);
 if (!rb || !/^Disallow:\s*\/\s*$/m.test(rb.text)) fail('robots.txt does not block everything');
@@ -95,6 +100,11 @@ for (const vp of vps) {
     // review mode must not change the page's own layout
     const off = await page.evaluate(async () => { document.querySelector('.rv-x')?.click(); await new Promise((r) => setTimeout(r, 150)); const hgt = document.documentElement.scrollHeight; document.querySelector('.rv-toggle')?.click(); return hgt; });
     if (Math.abs(off - m.height) > 2) fail(`${vp} ${p.path}: page height changes with review on (${off} vs ${m.height}px)`);
+    if (v.mobile) {
+      await page.evaluate(() => document.querySelector('.rv-x')?.click());
+      await new Promise((r) => setTimeout(r, 900));
+      await clearOf(page, `${vp} ${p.path}`);
+    }
     checked++;
   }
   notes.push(`${vp} ${v.width}px: ${checked}/${R.pages.length} pages loaded and counted`);
@@ -153,8 +163,74 @@ for (const vp of vps) {
   }
   await ctx.close();
 }
+// the button against cookie banners and bottom bars, at touch sizes, with no cookie choice stored
+if (vps.some((n) => h.VIEWPORTS[n]?.mobile)) {
+  const UA = 'like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1';
+  const pick = [...new Set([R.pages[0], big])];
+  for (const [w, hh] of [[390, 844], [390, 667], [820, 1180], [1180, 820]]) {
+    for (const p of pick) {
+      const ctx = await browser.createBrowserContext();
+      const page = await ctx.newPage();
+      await page.setUserAgent(`Mozilla/5.0 (${w < 700 ? 'iPhone; CPU iPhone OS 18_5' : 'iPad; CPU OS 18_5'} ${UA}`);
+      await page.setViewport({ width: w, height: hh, deviceScaleFactor: 1, isMobile: true, hasTouch: true });
+      const ok = await page.goto(base + p.href + (p.href.includes('?') ? '&' : '?') + 'review=0', { waitUntil: 'load', timeout: 60000 }).catch((e) => fail(`${w}x${hh} ${p.path}: ${e.message}`));
+      if (ok) {
+        await settle(page);
+        await new Promise((r) => setTimeout(r, 1600)); // banners often arrive a moment after load
+        for (const at of ['top', 'middle', 'end']) {
+          await page.evaluate((at) => { const m = document.documentElement.scrollHeight - innerHeight; window.scrollTo(0, at === 'top' ? 0 : at === 'middle' ? m / 2 : m); }, at);
+          await new Promise((r) => setTimeout(r, 700));
+          await clearOf(page, `${w}x${hh} ${p.path} (${at})`, at === 'top');
+        }
+      }
+      await ctx.close();
+    }
+  }
+  notes.push('touch sizes 390x844, 390x667, 820x1180, 1180x820: button checked against bottom bars and banners');
+}
+
 await browser.close();
 report(`Review check: ${R.site}, version ${R.version}, ${R.pages.length} pages`);
+
+// The "Review this site" button must not sit on anything fixed at the bottom of the screen. Once it has been
+// lifted, it must not sit on a page button either (atTop only, since the page scrolls under a resting button).
+async function clearOf(page, where, atTop = true) {
+  const r = await page.evaluate(() => {
+    const t = document.querySelector('.rv-toggle');
+    if (!t || getComputedStyle(t).display === 'none' || document.documentElement.classList.contains('review-on')) return { skip: true };
+    const tr = t.getBoundingClientRect(), vw = innerWidth, vh = innerHeight;
+    if (getComputedStyle(t).visibility === 'hidden') return { hidden: true };
+    const lifted = !!t.style.bottom;
+    const name = (el) => el.tagName.toLowerCase() + (el.id ? '#' + el.id : '') + (typeof el.className === 'string' && el.className.trim() ? '.' + el.className.trim().split(/\s+/).slice(0, 2).join('.') : '');
+    const seen = (el) => { const cs = getComputedStyle(el); return cs.display !== 'none' && cs.visibility !== 'hidden' && +cs.opacity > 0.05; };
+    const hits = (b) => b.width > 0 && b.height > 0 && b.left < tr.right && b.right > tr.left && b.top < tr.bottom && b.bottom > tr.top;
+    const out = { lifted, off: tr.top < 0 || tr.bottom > vh + 1, over: [], buttons: [], walls: [] };
+    for (const el of document.body.querySelectorAll('*')) {
+      if (el === t || el.closest('.rv-panel, .rv-layer, .rv-toggle')) continue;
+      const cs = getComputedStyle(el);
+      if (cs.position !== 'fixed' && !(cs.position === 'sticky' && cs.bottom !== 'auto')) continue;
+      if (!seen(el) || cs.pointerEvents === 'none') continue;
+      const b = el.getBoundingClientRect();
+      if (!hits(b)) continue;
+      if (b.width >= vw * 0.9 && b.height >= vh * 0.9) { // a full-screen layer: only its controls count
+        for (const c of el.querySelectorAll('a[href], button, input, select, [role="button"]')) if (seen(c) && hits(c.getBoundingClientRect())) out.walls.push(name(c) + ' "' + (c.textContent || c.value || '').trim().slice(0, 24) + '"');
+        continue;
+      }
+      out.over.push(`${name(el)} (${Math.round(b.top)}-${Math.round(b.bottom)}px)`);
+    }
+    if (lifted) for (const el of document.querySelectorAll('main .btn, main button, main a[class*="btn"], main a[class*="button"], main [role="button"]')) {
+      if (seen(el) && !el.closest('.rv-layer') && hits(el.getBoundingClientRect())) out.buttons.push(name(el) + ' "' + el.textContent.trim().slice(0, 24) + '"');
+    }
+    return out;
+  }).catch((e) => ({ error: e.message }));
+  if (r.error) return fail(`${where}: couldn't check the button (${r.error})`);
+  if (r.skip) return;
+  if (r.hidden) return warn(`${where}: the review button hides while a full-screen layer covers the bottom (it comes back when it goes)`);
+  if (r.off) fail(`${where}: the review button is off the screen`);
+  for (const o of r.over) fail(`${where}: the review button covers ${o}. Add its selector to "avoid" in review.config.json`);
+  for (const o of r.walls) fail(`${where}: the review button covers ${o} on a full-screen layer`);
+  if (atTop) for (const o of r.buttons) fail(`${where}: the lifted review button covers the page's ${o}`);
+}
 
 // wait for review mode to start and the layout to stop moving (fonts, images, reveals), without the full harness wait
 async function settle(page) {

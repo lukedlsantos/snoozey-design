@@ -115,6 +115,7 @@
 
   function render() {
     root.classList.toggle('review-on', st.on);
+    if (typeof soonLift === 'function') soonLift();
     toggle.innerHTML = '<span class="rv-z" aria-hidden="true">z</span>' + (st.on ? 'Close review' : 'Review this site');
     toggle.setAttribute('aria-expanded', String(st.on));
     if (!st.on) { panel.hidden = true; layer.innerHTML = ''; $$('[data-rv]').forEach(function (e) { e.removeAttribute('data-rv'); }); return; }
@@ -273,6 +274,70 @@
     if (ta.tagName !== 'TEXTAREA' || ta.classList.contains('rv-out')) return;
     setRec(byId(ta.closest('.rv-card').getAttribute('data-id')), { n: ta.value });
   });
+
+  // Keep the button clear of things that come and go at the bottom of the screen: cookie banners, bars that
+  // slide in, chat widgets. The banner must stay usable (it's the visitor's real consent choice), so the button
+  // moves up instead: 10px above the highest one that sits under it. Once lifted, it also steps above any page
+  // button it would land on. With no clear spot (a consent wall), it hides until the wall goes.
+  var AVOID = ['[role="region"][aria-label*="ookie" i]', '#onetrust-banner-sdk', '.cky-consent-container', '#CybotCookiebotDialog']
+    .concat(R.hide || [], R.avoid || []);
+  var PAGE_BTNS = 'main .btn, main button, main a[class*="btn"], main a[class*="button"], main [role="button"]';
+  var GAP = 10, lifting = 0;
+  function shown(el) {
+    var cs = getComputedStyle(el);
+    return cs.display !== 'none' && cs.visibility !== 'hidden' && +cs.opacity > 0.05;
+  }
+  function liftToggle() {
+    lifting = 0;
+    if (st.on) return; // the toggle is hidden while the panel is open
+    toggle.style.bottom = ''; toggle.style.visibility = '';
+    var tr = toggle.getBoundingClientRect(), vh = window.innerHeight, base = vh - tr.bottom, top = vh;
+    if (!tr.height || tr.top < vh / 2) return; // hidden, or moved to the top on this page by the project's own CSS
+    AVOID.forEach(function (sel) {
+      var els = []; try { els = $$(sel); } catch (e) { return; }
+      els.forEach(function (el) {
+        if (!shown(el) || !inFixed(el)) return;
+        var r = el.getBoundingClientRect();
+        if (r.height < 2 || r.top >= vh || r.bottom < vh - Math.max(260, vh * 0.4)) return; // only things at the bottom
+        if (r.right <= tr.left - GAP || r.left >= tr.right + GAP) return;                     // not under the button
+        top = Math.min(top, r.top);
+      });
+    });
+    if (top >= vh) return;
+    var bottom = Math.max(base, Math.ceil(vh - top + GAP)), clear = vh - bottom - tr.height >= 8;
+    for (var k = 0; clear && k < 4; k++) {
+      var bTop = vh - bottom - tr.height, hit = null;
+      $$(PAGE_BTNS).forEach(function (el) {
+        if (el.closest('.rv-panel, .rv-layer') || !shown(el)) return;
+        var r = el.getBoundingClientRect();
+        if (!r.height || r.right <= tr.left || r.left >= tr.right || r.bottom <= bTop || r.top >= vh - bottom) return;
+        if (!hit || r.top < hit.top) hit = r;
+      });
+      if (!hit) break;
+      var next = Math.ceil(vh - hit.top + GAP);
+      if (vh - next - tr.height < 8) break; // no room above that button: stay just above the bar
+      bottom = next;
+    }
+    if (!clear) { toggle.style.visibility = 'hidden'; return; }
+    toggle.style.bottom = bottom + 'px';
+  }
+  function soonLift() { if (!lifting) lifting = requestAnimationFrame(liftToggle); }
+  // Page changes are batched: at most one lift every 250ms however busy the page is (GSAP pages change inline
+  // styles every frame), then once more 450ms later for a banner that fades or slides in.
+  var kickT = 0;
+  function kick() {
+    if (kickT) return;
+    kickT = setTimeout(function () { kickT = 0; soonLift(); setTimeout(soonLift, 450); }, 250);
+  }
+  ['scroll', 'resize', 'transitionend', 'animationend', 'click', 'load'].forEach(function (e) { window.addEventListener(e, soonLift, { passive: true }); });
+  new MutationObserver(function (list) {
+    if (kickT) return; // a lift is already on its way
+    for (var i = 0; i < list.length; i++) {
+      var t = list[i].target;
+      if (t.nodeType === 1 && t !== toggle && !(t.closest && t.closest('.rv-panel, .rv-layer'))) { kick(); return; } // our own changes don't count, or it would loop
+    }
+  }).observe(document.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ['class', 'hidden', 'style', 'open'] });
+  setTimeout(soonLift, 300); setTimeout(soonLift, 1500); setTimeout(soonLift, 4000);
 
   var tick = null;
   function schedule() { if (tick) return; tick = requestAnimationFrame(function () { tick = null; placeMarks(); }); }

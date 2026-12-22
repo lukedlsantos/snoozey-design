@@ -13,7 +13,7 @@
 // A sweep is also composed into contact sheets (sheet__<vp>.png): one image shows the whole page, so an
 // agent can look at one picture per width instead of dozens, and open single shots only where needed.
 //
-// --vp takes harness viewport names (phone-xs 320, phone 390, phone-l 430, phone-land, tablet 768,
+// --vp takes harness viewport names (phone-xs 320, phone 390, phone-short 390x667, phone-l 430, phone-land, tablet 768, ipad 820x1180, ipad-land 1180x820,
 // laptop 1366, desktop 1440, desktop-l 1920, wide 2560), WIDTHxHEIGHT (e.g. 2048x1100), or "all"
 // (phone, phone-xs, tablet, desktop). Default: phone,desktop.
 // Output: sheets, single shots (<vp>__<nn>.png) and report.json, in --out (default review/<date time> shots
@@ -60,6 +60,9 @@ const fallbackOut = fs.existsSync('review') ? path.join('review', stamp()) : pat
 const out = path.resolve(expand(opt('--out', fallbackOut)));
 fs.mkdirSync(out, { recursive: true });
 
+// Touch sizes the harness doesn't name: the iPad both ways and a short phone (all with touch on).
+const EXTRA = { 'phone-short': { width: 390, height: 667, dpr: 2, mobile: true }, ipad: { width: 820, height: 1180, dpr: 2, mobile: true }, 'ipad-land': { width: 1180, height: 820, dpr: 2, mobile: true } };
+for (const [k, v] of Object.entries(EXTRA)) h.VIEWPORTS[k] ??= v;
 const vpArg = opt('--vp', 'phone,desktop');
 const vps = (vpArg === 'all' ? 'phone,phone-xs,tablet,desktop' : vpArg)
   .split(',')
